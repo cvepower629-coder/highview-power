@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HV Electronics Shop</title>
+<style>
+body{font-family:Arial,sans-serif;background:#f5f5f5;margin:0;padding:0;}
+header{background:#0b6fd6;color:white;padding:1rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;}
+header h1{margin:0;}
+header nav button{margin-left:10px;padding:5px 10px;border:none;border-radius:5px;background:white;color:#0b6fd6;cursor:pointer;}
+header nav button:hover{background:#094ea2;color:white;}
+main{display:flex;flex-wrap:wrap;padding:20px;gap:20px;}
+.products{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:20px;flex:3;}
+.product{background:#fff;padding:15px;border-radius:15px;text-align:center;box-shadow:0 8px 15px rgba(0,0,0,0.1);position:relative;}
+.product img{width:100%;border-radius:10px;cursor:pointer;}
+.badge{position:absolute;top:10px;left:10px;background:red;color:white;padding:2px 5px;border-radius:5px;font-size:12px;}
+.badge.sale{background:green;}
+.carousel-container{position:relative;}
+.prev, .next{position:absolute;top:50%;transform:translateY(-50%);background:rgba(0,0,0,0.5);color:white;padding:5px 10px;border:none;border-radius:5px;cursor:pointer;font-size:18px;}
+.prev{left:10px;}
+.next{right:10px;}
+.dots-container{text-align:center;margin-top:5px;}
+.dot{display:inline-block;width:10px;height:10px;background:#bbb;border-radius:50%;margin:2px;cursor:pointer;}
+.dot.active{background:#0b6fd6;}
+button{padding:6px 10px;border:none;border-radius:5px;background:#0b6fd6;color:white;cursor:pointer;margin:2px;}
+button:hover{background:#094ea2;}
+input{width:100%;margin-bottom:5px;padding:5px;border-radius:5px;border:1px solid #ccc;}
+.admin-panel, .cart{background:#fff;padding:20px;border-radius:15px;flex:1;max-width:300px;box-shadow:0 8px 15px rgba(0,0,0,0.1);}
+#drop-area{border:2px dashed #0b6fd6;padding:10px;text-align:center;border-radius:10px;margin-bottom:5px;cursor:pointer;}
+#preview-container img{width:60px;height:60px;border-radius:5px;margin-right:5px;margin-bottom:5px;}
+#zoom-modal{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.8);justify-content:center;align-items:center;z-index:1000;}
+#zoom-modal img{max-width:90%;max-height:90%;border-radius:10px;}
+#zoom-modal span{position:absolute;top:20px;right:30px;font-size:30px;color:white;cursor:pointer;}
+#search-bar{width:100%;margin-bottom:10px;padding:5px;border-radius:5px;border:1px solid #ccc;}
+</style>
+</head>
+<body>
+
+<header>
+<h1>High view power Electronics</h1>
+<nav>
+<button onclick="showShop()">Shop</button>
+<button onclick="showAdmin()">Admin</button>
+</nav>
+</header>
+
+<div id="shop-page">
+<main>
+<input type="text" id="search-bar" placeholder="Search item..." oninput="filterProducts()">
+<section class="products" id="products"></section>
+<aside class="cart">
+<h2>Cart</h2>
+<ul id="cart-items"></ul>
+<p>Subtotal: KES <span id="final-total">0</span></p>
+<input type="text" id="customer-name" placeholder="Your Name">
+<input type="text" id="customer-phone" placeholder="Phone Number">
+<button id="checkout-btn">Send Order via WhatsApp</button>
+</aside>
+</main>
+</div>
+
+<div id="admin-page" style="display:none; padding:20px;">
+<h2>Admin Login</h2>
+<div style="display:flex; align-items:center;">
+  <input type="password" id="admin-pass" placeholder="Password" style="flex:1;">
+  <button type="button" id="toggle-pass" style="margin-left:5px;">Show</button>
+</div>
+<button id="login-btn">Login</button>
+<p id="login-msg" style="color:red;"></p>
+
+<div class="admin-panel" id="admin-panel" style="display:none;">
+<h2>Admin Panel</h2>
+
+<h3>Add / Edit Product</h3>
+<input type="text" id="prod-name" placeholder="Product Name">
+<input type="number" id="prod-price" placeholder="Price in KES">
+<select id="prod-badge">
+<option value="">None</option>
+<option value="new">NEW</option>
+<option value="sale">SALE</option>
+</select>
+<div id="drop-area">
+  Drag & Drop images here or click to select
+  <input type="file" id="prod-image-file" accept="image/*" multiple style="display:none;">
+  <div id="preview-container"></div>
+</div>
+<button id="add-prod">Add Product</button>
+<button id="save-edit" style="display:none;">Save Changes</button>
+
+<h3>Existing Products</h3>
+<ul id="admin-prod-list"></ul>
+
+<h3>Change Admin Password</h3>
+<input type="password" id="new-pass" placeholder="New Password">
+<button onclick="changePassword()">Change Password</button>
+<p id="pass-msg" style="color:green;"></p>
+
+</div>
+</div>
+
+<div id="zoom-modal">
+<span onclick="closeZoom()">&times;</span>
+<img id="zoomed-img" src="">
+</div>
+
+<script>
+let products = JSON.parse(localStorage.getItem('products')||'[]');
+let cart = JSON.parse(localStorage.getItem('cart')||'[]'); // load cart
+let editingIndex = null;
+
+// Initialize admin password
+if(!localStorage.getItem('adminPassword')){
+    localStorage.setItem('adminPassword','1234'); // default password
+}
+
+// DOM
+const shopPage=document.getElementById('shop-page');
+const adminPage=document.getElementById('admin-page');
+const productsContainer=document.getElementById('products');
+const cartItems=document.getElementById('cart-items');
+const finalTotalEl=document.getElementById('final-total');
+const loginBtn=document.getElementById('login-btn');
+const adminPanel=document.getElementById('admin-panel');
+const loginMsg=document.getElementById('login-msg');
+const fileInput=document.getElementById('prod-image-file');
+const dropArea=document.getElementById('drop-area');
+const previewContainer=document.getElementById('preview-container');
+const addBtn=document.getElementById('add-prod');
+const saveBtn=document.getElementById('save-edit');
+const customerNameInput=document.getElementById('customer-name');
+const customerPhoneInput=document.getElementById('customer-phone');
+const badgeSelect=document.getElementById('prod-badge');
+const searchInput=document.getElementById('search-bar');
+
+// Password toggle
+const togglePassBtn = document.getElementById('toggle-pass');
+const adminPassInput = document.getElementById('admin-pass');
+togglePassBtn.addEventListener('click', () => {
+  if(adminPassInput.type === 'password'){
+    adminPassInput.type = 'text';
+    togglePassBtn.textContent = 'Hide';
+  } else {
+    adminPassInput.type = 'password';
+    togglePassBtn.textContent = 'Show';
+  }
+});
+
+// Pages
+function showShop(){shopPage.style.display='block'; adminPage.style.display='none';}
+function showAdmin(){shopPage.style.display='none'; adminPage.style.display='block';}
+
+// Save
+function saveProducts(){localStorage.setItem('products',JSON.stringify(products));}
+
+// Drag & Drop (Base64)
+dropArea.addEventListener('click',()=>fileInput.click());
+dropArea.addEventListener('dragover',e=>{e.preventDefault(); dropArea.style.background='#e0f0ff';});
+dropArea.addEventListener('dragleave',e=>{e.preventDefault(); dropArea.style.background='';});
+dropArea.addEventListener('drop',e=>{e.preventDefault(); dropArea.style.background='';handleFiles({target:{files:e.dataTransfer.files}});});
+fileInput.addEventListener('change',handleFiles);
+
+function handleFiles(e){
+    const files = e.target.files;
+    previewContainer.innerHTML = '';
+    let base64Images = []; 
+    let loaded = 0;
+    
+    for(let file of files){
+        if(file.type.startsWith('image/')){
+            const reader = new FileReader();
+            reader.onload = function(event){
+                const img = document.createElement('img');
+                img.src = event.target.result;
+                previewContainer.appendChild(img);
+                
+                base64Images.push(event.target.result); 
+                loaded++;
+                if(loaded === files.length){
+                    fileInput.base64Images = base64Images; 
+                }
+            };
+            reader.readAsDataURL(file);
+        }
+    }
+}
+
+// Admin login
+loginBtn.addEventListener('click',()=>{
+    const pw=document.getElementById('admin-pass').value;
+    if(pw!==localStorage.getItem('adminPassword')){
+        loginMsg.textContent='Incorrect password';
+        return;
+    }
+    loginMsg.textContent='';
+    adminPanel.style.display='block';
+    displayAdminProducts();
+    displayProducts();
+});
+
+// Change password
+function changePassword(){
+    const newPass = document.getElementById('new-pass').value.trim();
+    if(!newPass) return alert('Enter a new password');
+    localStorage.setItem('adminPassword', newPass);
+    document.getElementById('pass-msg').textContent = 'Password updated!';
+    document.getElementById('new-pass').value='';
+}
+
+// Add Product
+addBtn.addEventListener('click',()=>{
+  const name = document.getElementById('prod-name').value.trim();
+  const price = parseFloat(document.getElementById('prod-price').value);
+  const badge = badgeSelect.value;
+  if(!name || !price) return alert('Fill all fields');
+  
+  let images = fileInput.base64Images || [];
+  products.push({name, price, images, currentImageIndex:0, badge});
+  saveProducts(); displayAdminProducts(); displayProducts(); resetForm();
+});
+
+// Edit
+function editProduct(index){
+  editingIndex=index;
+  const p=products[index];
+  document.getElementById('prod-name').value=p.name;
+  document.getElementById('prod-price').value=p.price;
+  badgeSelect.value=p.badge||'';
+  previewContainer.innerHTML='';
+  p.images.forEach(url=>{const img=document.createElement('img'); img.src=url; previewContainer.appendChild(img);});
+  addBtn.style.display='none'; saveBtn.style.display='inline-block';
+}
+
+// Save edited
+saveBtn.addEventListener('click',()=>{
+  if(editingIndex===null) return;
+  const name = document.getElementById('prod-name').value.trim();
+  const price = parseFloat(document.getElementById('prod-price').value);
+  const badge = badgeSelect.value;
+  if(!name || !price) return alert('Fill all fields');
+  
+  let images = products[editingIndex].images;
+  if(fileInput.base64Images && fileInput.base64Images.length > 0){
+      images = fileInput.base64Images;
+  }
+  products[editingIndex] = {name, price, images, currentImageIndex:0, badge};
+  saveProducts(); displayAdminProducts(); displayProducts(); resetForm();
+});
+
+// Delete
+function deleteProduct(index){products.splice(index,1); saveProducts(); displayAdminProducts(); displayProducts();}
+
+// Reset
+function resetForm(){document.getElementById('prod-name').value=''; document.getElementById('prod-price').value=''; previewContainer.innerHTML=''; fileInput.value=''; fileInput.base64Images=[]; addBtn.style.display='inline-block'; saveBtn.style.display='none'; editingIndex=null; badgeSelect.value='';}
+
+// Admin products list
+function displayAdminProducts(){
+  const list=document.getElementById('admin-prod-list'); list.innerHTML='';
+  products.forEach((p,i)=>{
+    const li=document.createElement('li');
+    li.innerHTML=`${p.name} - KES ${p.price} <button onclick="editProduct(${i})">Edit</button> <button onclick="deleteProduct(${i})">Delete</button>`;
+    list.appendChild(li);
+  });
+}
+
+// Shop products with carousel
+function displayProducts(list=products){
+  productsContainer.innerHTML='';
+  list.forEach((product,index)=>{
+    const div=document.createElement('div'); div.className='product';
+    if(product.badge){div.innerHTML+=`<span class="badge ${product.badge}">${product.badge.toUpperCase()}</span>`;}
+    let carouselHTML=`<div class="carousel-container" id="carousel-${index}">`;
+    carouselHTML+=`<button class="prev" onclick="prevSlide(${index})">&#10094;</button>`;
+    carouselHTML+=`<button class="next" onclick="nextSlide(${index})">&#10095;</button>`;
+    carouselHTML+=`<img src="${product.images[0]||'https://via.placeholder.com/150'}" id="prod-img-${index}" onclick="zoomImage(this.src)">`;
+    carouselHTML+=`<div class="dots-container" id="dots-${index}"></div></div>`;
+    div.innerHTML+=carouselHTML+`<h3>${product.name}</h3><p>KES ${product.price}</p>
+      <input type="number" min="1" value="1" class="quantity-input" id="qty-${product.name}">
+      <button onclick="addToCart('${product.name}',${product.price})">Add to Cart</button>
+      <button onclick="downloadImage('${product.images[0]||'https://via.placeholder.com/150'}','${product.name}')">Download Image</button>`;
+    productsContainer.appendChild(div);
+    const dotsContainer=document.getElementById(`dots-${index}`);
+    product.images.forEach((img,i)=>{const dot=document.createElement('span'); dot.className='dot'; if(i===0) dot.classList.add('active'); dot.addEventListener('click',()=>showSlide(index,i)); dotsContainer.appendChild(dot);});
+    product.currentImageIndex=0;
+  });
+  updateCart();
+}
+
+// Carousel functions
+function showSlide(productIndex,slideIndex){
+  const product=products[productIndex];
+  product.currentImageIndex=slideIndex;
+  document.getElementById(`prod-img-${productIndex}`).src=product.images[slideIndex];
+  const dots=document.getElementById(`dots-${productIndex}`).children;
+  for(let d of dots) d.classList.remove('active'); dots[slideIndex].classList.add('active');
+}
+function nextSlide(productIndex){
+  const product=products[productIndex];
+  let i=(product.currentImageIndex+1)%product.images.length;
+  showSlide(productIndex,i);
+}
+function prevSlide(productIndex){
+  const product=products[productIndex];
+  let i=(product.currentImageIndex-1+product.images.length)%product.images.length;
+  showSlide(productIndex,i);
+}
+setInterval(()=>{products.forEach((p,i)=>{if(p.images.length>1){nextSlide(i);}});},4000);
+
+// Zoom functions
+function closeZoom(){document.getElementById('zoom-modal').style.display='none';}
+function zoomImage(src){document.getElementById('zoomed-img').src=src; document.getElementById('zoom-modal').style.display='flex';}
+
+// Cart functions
+function addToCart(name,price){const qty=parseInt(document.getElementById(`qty-${name}`).value); const existing=cart.find(i=>i.name===name); if(existing) existing.quantity+=qty; else cart.push({name,price,quantity:qty}); updateCart();}
+function removeFromCart(name){cart=cart.filter(i=>i.name!==name); updateCart();}
+function updateCart(){
+    cartItems.innerHTML='';
+    let total=0;
+    cart.forEach(item=>{
+        total += item.price*item.quantity;
+        const li = document.createElement('li');
+        li.innerHTML=`${item.name} x ${item.quantity} = KES ${item.price*item.quantity} <button onclick="removeFromCart('${item.name}')">x</button>`;
+        cartItems.appendChild(li);
+    });
+    finalTotalEl.textContent = total.toFixed(0);
+    localStorage.setItem('cart', JSON.stringify(cart)); // persist cart
+}
+
+// WhatsApp
+document.getElementById('checkout-btn').addEventListener('click',()=>{
+  if(cart.length===0) return alert("Cart empty!");
+  const name=customerNameInput.value.trim();
+  const phone=customerPhoneInput.value.trim();
+  if(!name||!phone) return alert("Enter name & phone!");
+  let message=`New Order - HV Electronics\n\nProducts:\n`;
+  let total=0;
+  cart.forEach(item=>{message+=`- ${item.name} x ${item.quantity} = KES ${item.price*item.quantity}\n`; total+=item.price*item.quantity;});
+  message+=`\nSubtotal: KES ${total.toFixed(0)}\n\nName: ${name}\nPhone: ${phone}\n\nPlease confirm ✅`;
+  window.open(`https://wa.me/254707952922?text=${encodeURIComponent(message)}`,'_blank');
+  cart=[]; updateCart(); customerNameInput.value=''; customerPhoneInput.value='';
+});
+
+// Download single image
+function downloadImage(url,name){const link=document.createElement('a'); link.href=url; link.download=name; document.body.appendChild(link); link.click(); document.body.removeChild(link);}
+
+// Search filter
+function filterProducts(){
+  const query=searchInput.value.toLowerCase();
+  const filtered=products.filter(p=>p.name.toLowerCase().includes(query));
+  displayProducts(filtered);
+}
+
+// Init
+displayAdminProducts(); displayProducts(); updateCart(); showShop();
+</script>
+</body>
+</html>
